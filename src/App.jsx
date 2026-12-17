@@ -338,7 +338,12 @@ function AppContent() {
                 <div className="eyebrow">The search starts here</div>
                 <h2>Openings with a source.</h2>
               </div>
-              <span className="source-badge">Arbeitnow · Europe-focused</span>
+              <span className="source-badge">
+                {results?.source
+                  ? results.source +
+                    (results.source === "Arbeitnow" ? " · Europe-focused" : "")
+                  : "treg job search · Arbeitnow fallback"}
+              </span>
             </div>
             <p className="section-intro">
               Search the provider's latest batch. Remote roles may still have
@@ -435,7 +440,8 @@ function AppContent() {
                           target="_blank"
                           rel="noopener noreferrer"
                         >
-                          View on Arbeitnow <ArrowUpRight size={15} />
+                          View on {job.source || "source"}{" "}
+                          <ArrowUpRight size={15} />
                         </a>
                         <button
                           disabled={Boolean(busy)}
