@@ -86,6 +86,12 @@ Open `http://127.0.0.1:5173`. Vite proxies `/api` to the backend on port 3001. P
 | `JWT_SECRET`          | Random session signing secret, at least 32 characters                        | Private workflows         |
 | `APP_URL`             | Allowed write-request origin; local default in example                       | Set for local development |
 | `AI_MODEL`            | Optional model gateway name; default preserves existing `openai/gpt-4o-mini` | Live model gateway        |
+| `TREG_API_KEY`         | treg team token for the routed job search; server-only                       | treg job search           |
+| `TREG_JOBS_MODE`       | `free` (default, never charged) or `paid`                                    | Optional                  |
+| `TREG_MAX_COST_PER_CALL_USD` | Paid-mode per-call ceiling (default `0.01`)                            | Optional                  |
+| `TREG_DAILY_CALL_LIMIT` | Max treg calls per server instance per UTC day (default `30`)              | Optional                  |
+| `TREG_DAILY_BUDGET_USD` | Paid-mode spend budget per instance per UTC day (default `0.05`)           | Optional                  |
+| `TREG_JOBS_LIMIT`      | Rows requested per treg search, 1–50 (default `25`)                          | Optional                  |
 
 Secrets belong in `.env.local` or Vercel environment settings. Do not commit them or prefix them with `VITE_`. For deployment, same-origin requests need no browser API URL setting.
 
@@ -125,6 +131,16 @@ The source returns a latest batch of Europe-focused listings; results are limite
 Salary is null when not supplied as structured provider data. Interview probability is null. Confirmed employer submissions stay zero until receipt-backed submission support exists. Tracker counts refer only to the authenticated candidate's saved records and self-reported states.
 
 The [Arbeitnow API](https://www.arbeitnow.com/blog/job-board-api) requires no API key. A broader geographic market needs an additional authorized provider. Add distributed rate limiting and a shared source cache before meaningful traffic: current limits/cache are per warm function instance.
+
+## 🔎 treg job search
+
+When `TREG_API_KEY` is set, public search (`GET /api/search`) asks treg's routed job search (`treg.companies.jobs.search`, which tries several job indexes and employer career-page sources) first, and falls back to the existing Arbeitnow source whenever treg is not configured, the query is empty, treg fails, times out, hits a budget, or returns no usable listings. The fallback response carries a `notice` explaining why. Arbeitnow behavior, caching, and the dated snapshot are unchanged.
+
+- **Cost control.** The default `TREG_JOBS_MODE=free` calls `treg.companies.jobs.search:free`. Per treg's docs, `:free` only asks providers covered by the daily free allowance (or priced at $0), so those calls are never charged; when the allowance is used up treg refuses and the app falls back to Arbeitnow. `TREG_JOBS_MODE=paid` allows charged providers and sends `X-Treg-Route-Max-Cost` (default $0.01 per call) plus a per-instance daily spend budget (default $0.05). Both modes enforce `TREG_DAILY_CALL_LIMIT` (default 30 per instance per UTC day). Identical searches are cached for 30 minutes per instance to conserve the allowance. These counters are per warm serverless instance, not global.
+- **Telemetry.** Each treg call writes one JSON log line (`event: "treg_call"`) with endpoint, serving provider, HTTP status, outcome, cost in USD, latency, and the instance's calls/spend today. The token and the search text are not logged.
+- **Results.** Rows arrive in the serving provider's own format and are normalized to the existing job shape (title, company, location, remote, https link, description, posted date, posted salary only when structured). The response `source` names the provider, e.g. `treg · hirebase`. Location and remote filters are best-effort at providers, so check the original listing.
+- **Saving and tailoring.** A treg job id is a signed, self-contained snapshot (HMAC with `JWT_SECRET`, description excerpt up to 1,200 characters), so saving or tailoring a treg result works across serverless instances without a database, and tampered ids are rejected. Tailoring a treg job therefore sees only that excerpt. Set `JWT_SECRET` in production; without it ids are signed with a per-instance random secret.
+- **Setup.** Create a team token in the treg dashboard and add `TREG_API_KEY` to `.env.local` locally and to the Vercel project's environment variables for deployment. Never expose it with a `VITE_` prefix.
 
 ## 📱 Phone prototype
 

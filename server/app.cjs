@@ -8,6 +8,7 @@ const crypto = require("node:crypto");
 const { rateLimit } = require("express-rate-limit");
 const { createRepository } = require("./repository.cjs");
 const { createJobSource } = require("./jobs.cjs");
+const { createTregJobSource } = require("./treg.cjs");
 
 const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const uuidPattern =
@@ -65,7 +66,10 @@ function checkDocxSize(buffer) {
 function createApp({
   env = process.env,
   repository = createRepository(env),
-  jobSource = createJobSource(),
+  jobSource = createTregJobSource({
+    env,
+    fallback: createJobSource(),
+  }),
   draftGenerator,
 } = {}) {
   const app = express();
@@ -382,7 +386,7 @@ function createApp({
     const resume = await repository.get("resumes", req.body.resumeId);
     if (!resume || resume.user_id !== req.account.id)
       fail(404, "Resume not found.");
-    const job = await jobSource.get(text(req.body.jobId, 240));
+    const job = await jobSource.get(text(req.body.jobId, 12000));
     if (!job) fail(404, "This job is no longer in the current provider batch.");
     let result;
     if (draftGenerator) result = await draftGenerator(resume.raw_text, job);
@@ -457,7 +461,7 @@ function createApp({
     });
   });
   app.post("/api/applications", authenticate, async (req, res) => {
-    const job = await jobSource.get(text(req.body.jobId, 240));
+    const job = await jobSource.get(text(req.body.jobId, 12000));
     if (!job) fail(404, "Job not found in the current provider batch.");
     const allowed = [
       "Saved",
